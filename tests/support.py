@@ -1,6 +1,26 @@
 """Helpers shared by several test files."""
 from __future__ import annotations
 
+import os
+import unittest
+
+
+def toolchain_required(name: str) -> bool:
+    """True where ``REQUIRE_<NAME>_TOOLCHAIN`` is set to anything but empty or 0. CI sets it in the jobs that install that toolchain."""
+    return os.environ.get(f"REQUIRE_{name}_TOOLCHAIN", "").strip() not in ("", "0")
+
+
+def skip_unless_toolchain(name: str, available: bool, reason: str):
+    """``unittest.skipUnless`` for tests that need a real compiler or interpreter, with one difference.
+
+    Where ``REQUIRE_<NAME>_TOOLCHAIN`` is set, a missing toolchain is an error, not a skip. A skipped test reports success, so
+    without this a CI job whose toolchain step broke or moved after the tests would pass while running none of them. Raising here
+    happens when the test module is imported, so the whole module is reported as failing to load.
+    """
+    if toolchain_required(name) and not available:
+        raise RuntimeError(f"REQUIRE_{name}_TOOLCHAIN is set, so these tests must run, but the {name} toolchain is not available: {reason}")
+    return unittest.skipUnless(available, reason)
+
 
 def add_made_up_language(data: dict, slug: str = "zig", versions: bool = True) -> dict:
     """A complete extra language, defined purely as data.

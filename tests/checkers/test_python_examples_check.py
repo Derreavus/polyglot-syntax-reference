@@ -3,7 +3,8 @@ Python itself. Each test hands the real script deliberately wrong data and requi
 so a checker that quietly stopped checking would fail here.
 
 The probes are written for Python 3.12 (the version CI runs), so the tests that run the whole checker are
-skipped on any other Python. The tests of the coverage rules and of the CI setup run everywhere.
+skipped on any other Python, unless REQUIRE_PYTHON_TOOLCHAIN is set, which CI does so that a change of CI Python cannot
+quietly skip them. The tests of the coverage rules and of the CI setup run everywhere.
 """
 from __future__ import annotations
 
@@ -19,9 +20,11 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "renderer"))
 sys.path.insert(0, str(ROOT / "scripts" / "check"))
+sys.path.insert(0, str(ROOT / "tests"))
 
 import check_python_examples as checker
 from load_data import load_data
+from support import skip_unless_toolchain
 
 ON_PROBED_PYTHON = sys.version_info[:2] == checker.PROBED
 
@@ -90,7 +93,7 @@ class CheckerSetupTests(unittest.TestCase):
         self.assertIn("python3 scripts/check/check_python_examples.py --strict", workflow)
 
 
-@unittest.skipUnless(ON_PROBED_PYTHON, "the checker's probes are written for Python 3.12, which CI runs")
+@skip_unless_toolchain("PYTHON", ON_PROBED_PYTHON, "the checker's probes are written for Python 3.12, which CI runs")
 class CheckerCatchesWrongDataTests(unittest.TestCase):
     def run_checker(self, mutate=None, argv=("--strict",), running=None) -> tuple[int, str]:
         data = copy.deepcopy(load_data())

@@ -1,8 +1,8 @@
 """Tests for scripts/check/check_cpp_examples.py, the checker that compares the C++ version history with real GCC and Clang toolchains.
 
 The tests of the version markers, the coverage rules, the argument handling and the CI setup run everywhere. The tests that compile need all
-18 toolchain configurations that the checker lists (GCC 9 to 16, Clang 14 to 23, each with its own library); they are skipped without them, and CI
-runs the whole checker on the real data. Each compiler test hands the real script deliberately wrong data and requires a specific complaint,
+18 toolchain configurations that the checker lists (GCC 9 to 16, Clang 14 to 23, each with its own library); they are skipped without them, unless
+REQUIRE_CPP_TOOLCHAIN is set, which CI does in the job that installs them. CI also runs the whole checker on the real data. Each compiler test hands the real script deliberately wrong data and requires a specific complaint,
 so a checker that quietly stopped checking would fail here.
 """
 from __future__ import annotations
@@ -18,13 +18,15 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "renderer"))
 sys.path.insert(0, str(ROOT / "scripts" / "check"))
+sys.path.insert(0, str(ROOT / "tests"))
 
 import check_cpp_examples as checker
 from load_data import load_data
+from support import skip_unless_toolchain
 
 CFGS = checker.discover()
 HAVE_ALL = len(CFGS) == len(checker.GCC_VERSIONS) + len(checker.CLANG_VERSIONS)
-NEEDS_ALL = unittest.skipUnless(HAVE_ALL, "needs all 18 toolchain configurations (see scripts/ci/setup_cpp_toolchains.sh)")
+NEEDS_ALL = skip_unless_toolchain("CPP", HAVE_ALL, "needs all 18 toolchain configurations (see scripts/ci/setup_cpp_toolchains.sh)")
 
 
 def only(data: dict, *slugs: str) -> dict:

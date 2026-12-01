@@ -4,7 +4,8 @@ specific complaint, so a checker that quietly stopped checking would fail here.
 
 The tests of the parsing, coverage rules, compatibility-note wording, the no-SDK behaviour and the CI setup run
 everywhere. The tests that compile need a .NET SDK 10 with the .NET 8 and .NET 10 reference packs and Mono's
-reference assemblies; they are skipped without them, and CI runs the whole checker on the real data.
+reference assemblies; they are skipped without them, unless REQUIRE_CSHARP_TOOLCHAIN is set, which CI does in the job that installs them.
+CI also runs the whole checker on the real data.
 """
 from __future__ import annotations
 
@@ -20,9 +21,11 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "renderer"))
 sys.path.insert(0, str(ROOT / "scripts" / "check"))
+sys.path.insert(0, str(ROOT / "tests"))
 
 import check_csharp_examples as checker
 from load_data import load_data
+from support import skip_unless_toolchain
 
 TC = checker.discover(None, None)
 HAS_COMPILER = (TC is not None and "14.0" in TC.supported and all(TC.packs.get(k) for k in ("net8.0", "net10.0", "netstandard2.1"))
@@ -187,7 +190,7 @@ class CheckerSetupTests(unittest.TestCase):
         self.assertIn("mono-devel", workflow)
 
 
-@unittest.skipUnless(HAS_COMPILER, "needs .NET SDK 10, the .NET 8 and 10 reference packs, netstandard 2.1 and Mono's reference assemblies")
+@skip_unless_toolchain("CSHARP", HAS_COMPILER, "needs .NET SDK 10, the .NET 8 and 10 reference packs, netstandard 2.1 and Mono's reference assemblies")
 class CheckerCompilerTests(unittest.TestCase):
     """Wrong data must be rejected by the real compiler."""
 

@@ -26,6 +26,8 @@ jobs:
         run: python3 -m pip install pyyaml
 
       - name: Unit tests
+        env:
+          REQUIRE_PYTHON_TOOLCHAIN: "1"  # the Python checker tests must not be skipped if CI ever moves off the Python they are written for
         run: python3 -m unittest discover -s tests
 
       - name: Build site from data/site_data.json
@@ -61,6 +63,14 @@ jobs:
           python3 scripts/check/check_rust_examples.py --strict --rustc "rustup run 1.75.0 rustc"
           python3 scripts/check/check_rust_examples.py --strict --rustc "rustup run 1.95.0 rustc"
 
+      - name: Rust checker tests (oldest and newest toolchain)
+        env:
+          REQUIRE_RUST_TOOLCHAIN: "1"
+        run: |
+          for toolchain in 1.75.0 1.95.0; do
+            RUSTUP_TOOLCHAIN=$toolchain python3 -m unittest tests.checkers.test_rust_examples_check
+          done
+
       - name: Install the .NET SDKs the C# checker compiles with
         uses: actions/setup-dotnet@v4
         with:
@@ -75,6 +85,11 @@ jobs:
 
       - name: C# examples, compatibility notes and probes
         run: python3 scripts/check/check_csharp_examples.py --strict
+
+      - name: C# checker tests
+        env:
+          REQUIRE_CSHARP_TOOLCHAIN: "1"
+        run: python3 -m unittest tests.checkers.test_csharp_examples_check
 
   cpp-toolchains:
     name: C++ toolchain checks
@@ -96,3 +111,8 @@ jobs:
 
       - name: C++ examples, version markers and standard boundaries
         run: python3 scripts/check/check_cpp_examples.py --strict
+
+      - name: C++ checker tests
+        env:
+          REQUIRE_CPP_TOOLCHAIN: "1"
+        run: python3 -m unittest tests.checkers.test_cpp_examples_check

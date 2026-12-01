@@ -3,8 +3,9 @@ Rust compiler. Each test hands the real script deliberately wrong data and requi
 checker that quietly stopped checking would fail here.
 
 The checker adapts to the compiler it is given, so these tests do not depend on which Rust version is installed.
-The tests that compile need a rustc that knows the 2021 edition; they are skipped without one. The tests of the
-coverage rules, the no-compiler behaviour and the CI setup run everywhere.
+The tests that compile need a rustc that knows the 2021 edition; they are skipped without one, unless REQUIRE_RUST_TOOLCHAIN is
+set, which CI does in the job that installs the toolchains. The tests of the coverage rules, the no-compiler behaviour and the CI
+setup run everywhere.
 """
 from __future__ import annotations
 
@@ -20,9 +21,11 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "renderer"))
 sys.path.insert(0, str(ROOT / "scripts" / "check"))
+sys.path.insert(0, str(ROOT / "tests"))
 
 import check_rust_examples as checker
 from load_data import load_data
+from support import skip_unless_toolchain
 
 MINOR = checker.rustc_minor(["rustc"])
 HAS_COMPILER = MINOR is not None and MINOR >= checker.EDITION_MIN_RUSTC["2021"]
@@ -115,7 +118,7 @@ class CheckerSetupTests(unittest.TestCase):
             self.assertIn(toolchain, re.search(r"rustup toolchain install ([^\n]+)", workflow).group(1))
 
 
-@unittest.skipUnless(HAS_COMPILER, "needs a rustc that knows the 2021 edition")
+@skip_unless_toolchain("RUST", HAS_COMPILER, "needs a rustc that knows the 2021 edition")
 class CheckerCatchesWrongDataTests(unittest.TestCase):
     def run_checker(self, mutate=None, probes=None, edition_probes=None, whole_data=False) -> tuple[int, str]:
         """Run the real checker. By default only the made-up zz- features are checked, with the real probe tables
