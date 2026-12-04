@@ -10,6 +10,9 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import re
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -163,6 +166,45 @@ class CheckerSetupTests(unittest.TestCase):
         self.assertIn('"${VERSION_ID:-}" != "24.04"', setup)
         for needle in ("g++-9", "g++-14", "clang-14", "clang-20", "libc++-$v-dev", "/opt/libcxx", "gxx_linux-64=$v", "clangxx=$v", "libcxx-devel=$v", "for v in 15 16", "for v in 21 22 23"):
             self.assertIn(needle, setup)
+
+    def setup_script(self) -> str:
+        return (ROOT / "scripts" / "ci" / "setup_cpp_toolchains.sh").read_text(encoding="utf-8")
+
+    def test_micromamba_is_a_pinned_download_that_is_checked_and_fails_loudly(self) -> None:
+        """The script once piped curl into tar, so a bad response from the server surfaced only as 'not a bzip2 file'."""
+        setup = self.setup_script()
+        self.assertNotIn("micro.mamba.pm", setup)
+        self.assertNotRegex(setup, r"curl[^\n]*\|\s*tar", "a download must never be piped straight into tar")
+        self.assertRegex(setup, r"(?m)^mm_version=\d+\.\d+\.\d+-\d+$")
+        self.assertRegex(setup, r"(?m)^mm_sha256=[0-9a-f]{64}$")
+        self.assertIn("releases/download/${mm_version}/micromamba-linux-64", setup)
+        download = re.search(r"(?m)^curl .*", setup).group(0)
+        self.assertRegex(download, r"\s-\w*f", "curl needs -f, or an HTTP error page is saved as if it were the download")
+        self.assertIn("--retry", download)
+        self.assertLess(setup.index("curl "), setup.index("sha256sum -c"), "the checksum is checked after the download")
+        self.assertLess(setup.index("sha256sum -c"), setup.index('chmod +x "$mm"'), "and before the file can be run")
+
+    def test_every_network_step_is_retried(self) -> None:
+        for number, line in enumerate(self.setup_script().splitlines(), start=1):
+            stripped = line.strip()
+            if stripped.startswith("#"):
+                continue
+            if re.search(r"apt-get (update|install|download)", stripped) or re.search(r'create_env "', stripped):
+                self.assertIn("retry ", stripped, f"line {number} talks to the network without retry: {stripped}")
+
+    @unittest.skipUnless(sys.platform != "win32" and shutil.which("bash"), "needs a Unix bash")
+    def test_retry_recovers_from_a_flaky_command_and_gives_up_on_a_broken_one(self) -> None:
+        function = re.search(r"(?ms)^retry\(\) \{.*?^\}", self.setup_script()).group(0)
+        script = (
+            "sleep() { :; }\n" + function + "\n"
+            "n=0; flaky() { n=$((n+1)); [ $n -ge 3 ]; }\n"
+            "retry flaky; echo flaky_rc=$? attempts=$n\n"
+            "m=0; broken() { m=$((m+1)); return 1; }\n"
+            "retry broken; echo broken_rc=$? attempts=$m\n"
+        )
+        run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        self.assertEqual(run.stdout.split(), ["flaky_rc=0", "attempts=3", "broken_rc=1", "attempts=3"])
+        self.assertIn("Giving up after 3 attempts: broken", run.stderr)
 
 
 @NEEDS_ALL
